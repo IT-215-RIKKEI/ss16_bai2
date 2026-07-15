@@ -1,109 +1,89 @@
-from fastapi import FastAPI, HTTPException, status
-from pydantic import BaseModel
+from sqlalchemy import Column, Integer, String, ForeignKey, Table
+from sqlalchemy.orm import relationship
+from database import Base
 
-app = FastAPI()
-
-
-class UserProfileCreate(BaseModel):
-    full_name: str
-    phone: str
-    address: str | None = None
-
-
-users = [
-    {
-        "id": 1,
-        "username": "nguyenvanan",
-        "email": "an@gmail.com"
-    },
-    {
-        "id": 2,
-        "username": "tranthibinh",
-        "email": "binh@gmail.com"
-    }
-]
-
-profiles = [
-    {
-        "id": 10,
-        "full_name": "Nguyễn Văn An",
-        "phone": "0901000001",
-        "address": "Hà Nội",
-        "user_id": 1
-    }
-]
-
-
-@app.get("/users")
-def get_users():
-    return users
-
-
-@app.get("/profiles")
-def get_profiles():
-    return profiles
-
-
-@app.post(
-    "/users/{user_id}/profile",
-    status_code=status.HTTP_201_CREATED
+# Bảng trung gian Employee - Project
+employee_project = Table(
+    "employee_project",
+    Base.metadata,
+    Column("employee_id", Integer, ForeignKey("employees.id"), primary_key=True),
+    Column("project_id", Integer, ForeignKey("projects.id"), primary_key=True)
 )
-def create_profile(
-    user_id: int,
-    profile_data: UserProfileCreate
-):
-    existing_user = next(
-        (
-            user
-            for user in users
-            if user["id"] == user_id
-        ),
-        None
+
+
+class Department(Base):
+    __tablename__ = "departments"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+
+    # Quan hệ 1 - N
+    employees = relationship(
+        "Employee",
+        back_populates="department"
     )
 
-    if not existing_user:
-        raise HTTPException(
-            status_code=404,
-            detail="Người dùng không tồn tại"
-        )
 
-    existing_profile = next(
-        (
-            profile
-            for profile in profiles
-            if profile["user_id"] == user_id
-        ),
-        None
+class Employee(Base):
+    __tablename__ = "employees"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String(100), nullable=False)
+
+    # Khóa ngoại đến Department
+    department_id = Column(
+        Integer,
+        ForeignKey("departments.id")
     )
 
-    if existing_profile:
-        raise HTTPException(
-            status_code=409,
-            detail="Người dùng đã có hồ sơ"
-        )
-
-    duplicated_phone = next(
-        (
-            profile
-            for profile in profiles
-            if profile["phone"] == profile_data.phone
-        ),
-        None
+    department = relationship(
+        "Department",
+        back_populates="employees"
     )
 
-    if duplicated_phone:
-        raise HTTPException(
-            status_code=409,
-            detail="Số điện thoại đã được sử dụng"
-        )
+    # Quan hệ 1 - 1
+    device = relationship(
+        "Device",
+        back_populates="employee",
+        uselist=False
+    )
 
-    new_profile = {
-        "id": len(profiles) + 1,
-        "full_name": profile_data.full_name,
-        "phone": profile_data.phone,
-        "address": profile_data.address,
-        "user_id": user_id
-    }
+    # Quan hệ N - N
+    projects = relationship(
+        "Project",
+        secondary=employee_project,
+        back_populates="employees"
+    )
 
-    profiles.append(new_profile)
-    return new_profile
+
+class Device(Base):
+    __tablename__ = "devices"
+
+    id = Column(Integer, primary_key=True, index=True)
+    serial_number = Column(String(50), unique=True, nullable=False)
+
+    # Mỗi Employee chỉ có một Device
+    employee_id = Column(
+        Integer,
+        ForeignKey("employees.id"),
+        unique=True
+    )
+
+    employee = relationship(
+        "Employee",
+        back_populates="device"
+    )
+
+
+class Project(Base):
+    __tablename__ = "projects"
+
+    id = Column(Integer, primary_key=True, index=True)
+    title = Column(String(100), nullable=False)
+
+    # Quan hệ N - N
+    employees = relationship(
+        "Employee",
+        secondary=employee_project,
+        back_populates="projects"
+    )
